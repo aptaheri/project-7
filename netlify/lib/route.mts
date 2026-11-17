@@ -717,7 +717,14 @@ export async function rechainNextDay(date: string, editor: string): Promise<Rout
 
   const today = days[index]
   const next = days[index + 1]
-  if (next.kind === 'rest' || !today.to || next.from === today.to) return null
+  // Agreeing on a name is not agreeing on a place. Fergana has several villages
+  // called Say buyi: 18 Nov was moved to the one by Margilan, the 19th already
+  // said "Say buyi" from an earlier edit at the one by Alga, and a name-only
+  // comparison left the map jumping 20 km between the two legs.
+  const samePlace =
+    next.from === today.to &&
+    (!today.toCoords || (next.fromCoords !== null && haversineKm(next.fromCoords, today.toCoords) < 1))
+  if (next.kind === 'rest' || !today.to || samePlace) return null
 
   return saveDay(
     {

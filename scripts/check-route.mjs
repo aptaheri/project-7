@@ -169,6 +169,21 @@ check('the following day now starts where this one ends', chained?.from === 'Aub
 check('and is flagged for review', chained?.needsReview === true)
 check('but keeps its own destination', chained?.to === nextRide.to)
 
+// Same name, different village: the next day already starts from "Aubenas",
+// but this day now ends at another Aubenas 30 km off. Comparing names alone
+// left the next leg starting from the old one (Say buyi, 18–19 Nov).
+await saveDay({
+  date: target.date, kind: 'ride',
+  from: before.from, fromCoords: before.fromCoords,
+  to: 'Aubenas', toCoords: [4.75, 44.62072],
+  miles: 78, note: '', needsReview: false,
+}, 'owner@example.com')
+const rechained = await rechainNextDay(target.date, 'owner@example.com')
+check('a same-named town elsewhere still moves the next day\'s start',
+  rechained?.fromCoords?.[0] === 4.75, JSON.stringify(rechained?.fromCoords))
+check('and the same town in the same place is left alone',
+  (await rechainNextDay(target.date, 'owner@example.com')) === null)
+
 // ── Rest days are not routed ───────────────────────────────────────────────
 const rest = PLAN.find((d) => d.kind === 'rest' && d.date > target.date)
 directionsCalls = 0
