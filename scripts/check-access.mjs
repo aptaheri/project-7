@@ -397,6 +397,27 @@ check('nonsense falls back to one',
   (await callFactAdmin(asUser('boss@example.com'), '?warm=banana')) === 200 && budgets.pop() === 1)
 check('a refused caller never reaches the warmer', budgets.length === 0, `${budgets.length} left`)
 
+// Forgetting a place deletes its row so the next run asks afresh — for when a
+// same-named village earned the record of giving up (Gulshan, 17 Nov).
+await pg.exec(`
+  create table if not exists destination_facts (
+    destination text primary key, fact text, model text not null default 'm',
+    attempts int not null default 0, about_region text
+  );
+  insert into destination_facts (destination, fact, attempts) values ('Gulshan', null, 3), ('Osh', 'kept', 0);
+`)
+const factRows = async () =>
+  (await pg.query('select destination from destination_facts order by destination')).rows.map((r) => r.destination)
+check('a viewer cannot forget a place',
+  (await callFactAdmin(asUser('watcher@example.com'), '?forget=Gulshan')) === 403 &&
+  (await factRows()).includes('Gulshan'))
+check('an owner can, and only that place goes',
+  (await callFactAdmin(asUser('boss@example.com'), '?forget=Gulshan')) === 200 &&
+  JSON.stringify(await factRows()) === '["Osh"]', JSON.stringify(await factRows()))
+check('forgetting it again is harmless',
+  (await callFactAdmin(asUser('boss@example.com'), '?forget=Gulshan')) === 200)
+check('and forgetting spends nothing', budgets.length === 0)
+
 // A forged cookie is not a session.
 check('a tampered cookie is refused',
   (await callRoute('GET', { cookie: 'p7_session=boss%40example.com.notasignature' })) === 401)

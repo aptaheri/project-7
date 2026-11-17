@@ -19,6 +19,7 @@ import { warmOnce } from '../lib/warm.mts'
  * ?warm=1   one question, the same as a cron run
  * ?warm=3   up to three, for catching a place up after a brief change
  * ?place=X  what is stored for one destination, without warming anything
+ * ?forget=X delete what is stored for X, so the next run asks about it afresh
  *
  * The budget is capped because each question can take twenty-five seconds and
  * this function has the same ten-second head start as any other — four would
@@ -43,6 +44,21 @@ export default async function handler(req: Request): Promise<Response> {
   // spending anything on rewriting it.
   const place = url.searchParams.get('place')
   if (place) return json({ place, lines: await factFor(place) })
+
+  // Starting a place over. Rows are keyed by name, so a record of giving up
+  // can belong to a different village of the same name: Gulshan near
+  // Istaravshan was asked about and given up on, then 17 Nov was moved to the
+  // Gulshan in Asht, and the warmer skipped it as exhausted. Deleting the row
+  // means the next warming run asks about the place on the route now. Safe to
+  // reload: the second delete finds nothing.
+  const forget = url.searchParams.get('forget')
+  if (forget) {
+    const gone = (await db()`
+      delete from destination_facts where destination = ${forget}
+      returning fact, attempts, about_region
+    `) as unknown as { fact: string | null; attempts: number; about_region: string | null }[]
+    return json({ forgot: forget, removed: gone[0] ?? null })
+  }
 
   const asked = Number(url.searchParams.get('warm') ?? '1')
   const budget = Math.min(Number.isFinite(asked) && asked > 0 ? Math.floor(asked) : 1, MAX_BUDGET)
