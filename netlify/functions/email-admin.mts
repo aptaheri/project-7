@@ -1,5 +1,5 @@
 import { json } from '../lib/auth.mts'
-import { runDailyEmail } from '../lib/daily.mts'
+import { runDailyEmail, runStageEmail } from '../lib/daily.mts'
 import { runSafetyCheck } from '../lib/safety.mts'
 import { currentSession } from '../lib/session.mts'
 import { db, ensureSchema } from '../lib/db.mts'
@@ -37,6 +37,25 @@ export default async function handler(req: Request): Promise<Response> {
       })
     }
     return json({ ...safety, preview: undefined })
+  }
+
+  // A stage finish on its own: ?stage=Osh previews it (format=html to look),
+  // &send=me mails the signed-in owner, &send=all mails the list — once per
+  // stage, ever. See runStageEmail.
+  const stage = url.searchParams.get('stage')
+  if (stage) {
+    const send = url.searchParams.get('send')
+    const outcome = await runStageEmail({
+      town: stage,
+      dryRun: send !== 'me' && send !== 'all',
+      onlyTo: send === 'me' ? normalizeEmail(session.email) : undefined,
+    })
+    if (format === 'html' && outcome.preview) {
+      return new Response(outcome.preview.html, {
+        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+      })
+    }
+    return json({ ...outcome, preview: outcome.preview ? { subject: outcome.preview.subject } : undefined })
   }
 
   const force = url.searchParams.get('force') === '1'

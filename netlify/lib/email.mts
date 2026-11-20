@@ -74,6 +74,12 @@ export interface DailyEmailInput {
   liveUrl: string
   unsubscribeUrl: string
   mapboxToken: string | null
+  /**
+   * The stage card on its own, for a finish sent outside a riding morning: no
+   * route headline, map, today's numbers, town fact or distance comparison —
+   * none of which mean anything on a day he is not riding somewhere.
+   */
+  stageOnly?: boolean
 }
 
 const SITE = 'https://project7.bike'
@@ -203,9 +209,10 @@ export function buildDailyEmail(input: DailyEmailInput): {
     : null
   // Written about this place if there is one, arithmetic about the number if
   // not. The fallback is never wrong, which is why it stays.
-  const scale = input.distanceLine ?? scaleLine(input.plannedMiles, input.dayNumber)
+  const stageOnly = !!input.stageOnly && !!input.milestone
+  const scale = stageOnly ? null : (input.distanceLine ?? scaleLine(input.plannedMiles, input.dayNumber))
   const planned = input.plannedMiles !== null ? `${input.plannedMiles} miles` : null
-  const mapUrl = input.mapboxToken
+  const mapUrl = !stageOnly && input.mapboxToken
     ? legMapUrl(input.fromCoords, input.toCoords, input.mapboxToken, input.routeLine)
     : null
 
@@ -232,7 +239,11 @@ export function buildDailyEmail(input: DailyEmailInput): {
 </head>
 <body style="margin:0;padding:0;background:${INK};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">
-  ${escape(fact ? fact.slice(0, 110) : `Day ${input.dayNumber} of seven continents by bike.`)}
+  ${escape(
+    stageOnly
+      ? `${input.milestone!.heading} ${input.milestone!.label}.`
+      : fact ? fact.slice(0, 110) : `Day ${input.dayNumber} of seven continents by bike.`,
+  )}
 </div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${INK};">
 <tr><td align="center" style="padding:32px 16px;">
@@ -251,20 +262,20 @@ export function buildDailyEmail(input: DailyEmailInput): {
       }</div>
     </td></tr>
 
-    <tr><td style="padding:18px 28px 0;">
+    ${stageOnly ? '' : `<tr><td style="padding:18px 28px 0;">
       <div style="font:700 30px/1.22 -apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:${TEXT};">
         ${escape(input.from)} <span style="color:${BLUE};">&rarr;</span> ${escape(input.to)}
       </div>
       <div style="font:400 16px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:${MUTED};padding-top:10px;">
         He's on the road${planned ? `, with ${escape(planned)} to cover` : ''}. You can watch him move.
       </div>
-    </td></tr>
+    </td></tr>`}
 
     ${mapUrl ? `<tr><td style="padding:22px 28px 0;">
       <img src="${escape(mapUrl)}" width="544" alt="Today's route from ${escape(input.from)} to ${escape(input.to)}" style="display:block;width:100%;max-width:544px;height:auto;border-radius:12px;border:1px solid rgba(255,255,255,.08);">
     </td></tr>` : ''}
 
-    <tr><td style="padding:24px 28px 0;">
+    ${stageOnly ? '' : `<tr><td style="padding:24px 28px 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:rgba(255,255,255,.04);border-radius:12px;">
         <tr><td style="padding:18px 8px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
@@ -274,7 +285,7 @@ export function buildDailyEmail(input: DailyEmailInput): {
           </tr></table>
         </td></tr>
       </table>
-    </td></tr>
+    </td></tr>`}
 
     ${milestone ? `<tr><td style="padding:26px 20px 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${INK};border:1px solid rgba(255,255,255,.12);border-radius:12px;overflow:hidden;">
@@ -296,7 +307,7 @@ export function buildDailyEmail(input: DailyEmailInput): {
       </table>
     </td></tr>` : ''}
 
-    ${fact ? `<tr><td style="padding:26px 20px 0;">
+    ${fact && !stageOnly ? `<tr><td style="padding:26px 20px 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:rgba(255,255,255,.045);border-radius:12px;">
         <tr><td style="padding:20px 22px;border-left:4px solid ${RED};border-radius:12px 0 0 12px;">
           <div style="font:700 11px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:${RED};letter-spacing:.12em;text-transform:uppercase;">${region ? `Around ${escape(input.to)} · ${escape(region)}` : `About ${escape(input.to)}`}</div>
@@ -352,9 +363,9 @@ export function buildDailyEmail(input: DailyEmailInput): {
         : ''
     }`,
     '',
-    `${input.from} -> ${input.to}${planned ? ` (${planned})` : ''}`,
-    `${input.milesSoFar.toFixed(1)} miles covered so far today.`,
-    '',
+    stageOnly ? null : `${input.from} -> ${input.to}${planned ? ` (${planned})` : ''}`,
+    stageOnly ? null : `${input.milesSoFar.toFixed(1)} miles covered so far today.`,
+    stageOnly ? null : '',
     milestone ? `${milestone.label.toUpperCase()}: ${milestone.heading}` : null,
     ...(milestone ? milestone.body.flatMap((p) => ['', p]) : []),
     milestone?.stats.length ? '' : null,
@@ -362,11 +373,11 @@ export function buildDailyEmail(input: DailyEmailInput): {
       ? milestone.stats.map(([l, v, sub]) => `${l}: ${v}${sub ? ` (${sub})` : ''}`).join('\n')
       : null,
     milestone ? '' : null,
-    fact && region ? `Around ${input.to} (${region}): ${regionIntro} ${fact}` : null,
-    fact && !region ? `About ${input.to}: ${fact}` : null,
-    now ? '' : null,
-    now ? `The town today: ${now}` : null,
-    fact || now ? '' : null,
+    stageOnly ? null : fact && region ? `Around ${input.to} (${region}): ${regionIntro} ${fact}` : null,
+    stageOnly ? null : fact && !region ? `About ${input.to}: ${fact}` : null,
+    !stageOnly && now ? '' : null,
+    !stageOnly && now ? `The town today: ${now}` : null,
+    !stageOnly && (fact || now) ? '' : null,
     scale,
     scale ? '' : null,
     `Watch him live: ${input.liveUrl}`,

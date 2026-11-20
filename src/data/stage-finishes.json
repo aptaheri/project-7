@@ -5,7 +5,12 @@
     "Hand-written: seven mornings in fifteen months, and each deserves somebody",
     "choosing the words. Distance, days and climbing are added at send time from",
     "day_rollups, so they are what he rode rather than what was planned; `stats`",
-    "here are the figures nothing measures."
+    "here are the figures nothing measures.",
+    "",
+    "`standalone` marks a finish that is sent on its own, from the owner admin",
+    "(?stage=<town>), because the morning it belongs to had no riding email — he",
+    "finished Stage 1A on the bike and the next day was not a ride. An entry that",
+    "already carries a Miles stat is not given measured figures on top."
   ],
   "Baku": {
     "aliases": [
@@ -31,5 +36,51 @@
     ],
     "subject": "John's on the move: final leg of Stage 1, Europe",
     "stage": "1"
+  },
+  "Osh": {
+    "aliases": [
+      "Ош"
+    ],
+    "label": "Stage 1A complete · The Stans",
+    "heading": "Across the Stans.",
+    "body": [
+      "Yesterday, John finished Stage 1A in Osh, Kyrgyzstan. A month earlier he crossed the Caspian Sea by ferry from Baku to Aktau, Kazakhstan. Since then he's ridden nearly 1,900 miles across Kazakhstan, Uzbekistan, Tajikistan and into Kyrgyzstan, much of it along the old Silk Road. By his own account it was the hardest cycling he has ever done.",
+      "The Kazakh desert was emptier than anywhere he'd been. He rode days of road that never turned, saw camels and not much else, and had headwinds almost every day that slowed him to 7 or 8 mph. In two and a half weeks in the Stans he got a tailwind just twice. The sun set before 5 and nights dropped into the 30s, so many of his miles were ridden cold and in the dark. One day the village shops were closed, and he rode the whole afternoon on half a chocolate bar and two small cookies. He's lost 22 pounds since Lisbon.",
+      "Then on Day 100, a small van hit him from behind in Uzbekistan and drove off. He walked away with a sore back, scrapes on his elbow, knee and hip, and a damaged pannier. He patched himself up and rode another 18 miles that night.",
+      "What carried him through was the kindness of strangers. In Zhetybay, two police officers, Bagdat and Bekzat, found him a place to sleep and took him to buy warm clothes. The next morning Bekzat and his wife Mayra had him over for breakfast. “You have a long journey ahead of you, brother,” Bekzat wrote. “Please eat as much as you want.” In Tölep, Kenzhebai and Meruert took him in with no notice at all. In Nukus, Murat, a man he'd met just days before, welcomed him into his home to meet his family, then took him out for dinner and quietly booked him a hotel. In Tajikistan, with no ATM nearby and only Uzbek money, a stranger paid for his lunch and a shop owner wouldn't let him pay for his groceries. The only money he spent in the whole country was $25.14 for a hotel room. And the only rudeness he met in all of Kazakhstan came from a camel.",
+      "There were bright spots on the bike too. He rode alongside Fede and Baaska, a couple pedaling a tandem from Italy to Mongolia, and took a rest day in Bukhara. Legend has it Genghis Khan spared the city's 150-foot minaret in 1220 after his helmet fell off looking up at it.",
+      "Stage 1A ends here. Next is Stage 2: Australia, starting in Perth. Every mile is ridden for the Marty Lyons Foundation."
+    ],
+    "stats": [
+      [
+        "Miles",
+        "~1,900",
+        "Baku to Osh"
+      ],
+      [
+        "Days",
+        "31",
+        "Oct 20 – Nov 19"
+      ],
+      [
+        "Countries",
+        "4",
+        "19 so far"
+      ],
+      [
+        "Continents",
+        "1 of 7"
+      ]
+    ],
+    "subject": "Stage 1A complete: John has crossed the Stans",
+    "stage": "1a",
+    "standalone": {
+      "dayNumber": 111,
+      "dateLabel": "Thursday 19 November",
+      "country": {
+        "name": "Kyrgyzstan",
+        "flag": "🇰🇬"
+      }
+    }
   }
 }

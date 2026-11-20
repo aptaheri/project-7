@@ -358,7 +358,9 @@ export async function runDailyEmail(options: DailyOptions = {}): Promise<DailyOu
   // The stage's own numbers, from what the tracker banked, on the one morning
   // a stage ends. Read only then, so every other morning costs nothing more.
   const milestone = milestoneFor(leg.to)
-  if (milestone) {
+  // An entry that already states its miles (a hand-written finish) keeps its
+  // own figures rather than getting a second, measured Miles row on top.
+  if (milestone && !milestone.stats.some(([label]) => label === 'Miles')) {
     milestone.stats = [
       ...(await stageStats(sql, milestone.stage, today, record.day, leg.plannedMiles)),
       ...milestone.stats,
@@ -537,6 +539,135 @@ export function milestoneFor(destination: string): (Milestone & { stage?: string
   // A copy: the send adds measured figures to its stats.
   const found = entry as Milestone & { stage?: string }
   return { ...found, body: [...found.body], stats: [...found.stats] }
+}
+
+type StageEntry = Milestone & {
+  stage?: string
+  standalone?: { dayNumber: number; dateLabel: string; country?: { name: string; flag: string } | null }
+}
+
+export interface StageOptions {
+  /** The finish town, as keyed in stage-finishes.json (or one of its aliases). */
+  town: string
+  /** Render it and stop short of sending. */
+  dryRun?: boolean
+  /** Send to this one address instead of the subscriber list. */
+  onlyTo?: string
+  origin?: string
+}
+
+/**
+ * A stage finish sent on its own, outside the morning email.
+ *
+ * The finish section normally rides in the email of the morning he sets off
+ * for the stage's last town. Stage 1A ended on a day that email did not go
+ * out, and the day after was not a ride, so the daily path has nothing to
+ * attach it to: runDailyEmail stops at "not riding to somewhere" even for a
+ * broadcast. This sends the same hand-written card, in the same template, to
+ * the same list.
+ *
+ * Only entries marked `standalone` can go this way, and each stage can go to
+ * the whole list exactly once: the record is claimed before sending, and there
+ * is no force to overrule it. A reloaded URL is not a decision to mail
+ * everyone twice, and a failed half-send is better re-sent by hand than by a
+ * flag that also re-sends the successes.
+ */
+export async function runStageEmail(options: StageOptions): Promise<DailyOutcome> {
+  const { town, dryRun = false, onlyTo, origin = SITE } = options
+  const entry = milestoneFor(town) as StageEntry | null
+  if (!entry) return { sent: false, reason: `no stage finish is written for "${town}"` }
+  if (!entry.standalone) {
+    return { sent: false, reason: `the ${town} finish is not marked standalone, so it only goes in that morning's email` }
+  }
+  const kind = `stage-${entry.stage ?? town.toLowerCase()}`
+
+  await ensureSchema()
+  const sql = db()
+
+  const recipients = onlyTo
+    ? [onlyTo]
+    : (
+        (await sql`
+          select email from viewers
+          where role in ('owner', 'viewer') and email_pref = 'daily'
+          order by email
+        `) as unknown as { email: string }[]
+      ).map((r) => r.email)
+  if (recipients.length === 0) return { sent: false, reason: 'nobody is subscribed' }
+
+  const { standalone } = entry
+  const render = (to: string) =>
+    buildDailyEmail({
+      dayNumber: standalone.dayNumber,
+      from: town,
+      to: town,
+      plannedMiles: null,
+      dateLabel: standalone.dateLabel,
+      fromCoords: [0, 0],
+      toCoords: [0, 0],
+      milesSoFar: 0,
+      fact: null,
+      factRegion: null,
+      now: null,
+      distanceLine: null,
+      routeLine: null,
+      country: standalone.country ? { ...standalone.country, crossingFrom: null } : null,
+      milestone: entry,
+      liveUrl: `${origin}/track`,
+      unsubscribeUrl: unsubscribeUrl(to, origin),
+      mapboxToken: null,
+      stageOnly: true,
+    })
+
+  const sample = render(recipients[0])
+  const already = (await sql`
+    select sent_at from sent_emails where kind = ${kind} limit 1
+  `) as unknown as { sent_at: string }[]
+
+  if (dryRun) {
+    return {
+      sent: false,
+      reason: already[0]
+        ? `dry run — note this stage already went to the list at ${already[0].sent_at}`
+        : 'dry run — nothing sent',
+      subject: sample.subject,
+      recipients,
+      preview: sample,
+    }
+  }
+
+  if (!onlyTo && process.env.EMAIL_PAUSED === '1') {
+    return { sent: false, reason: 'EMAIL_PAUSED is set, so the broadcast is held; owner test sends still work', subject: sample.subject, recipients }
+  }
+  if (!mailerConfigured()) {
+    return { sent: false, reason: 'RESEND_API_KEY is not set, so delivery is not switched on yet', subject: sample.subject, recipients }
+  }
+
+  if (!onlyTo) {
+    if (already[0]) {
+      return { sent: false, reason: `already sent to the list at ${already[0].sent_at} — nothing sent` }
+    }
+    const today = new Date().toISOString().slice(0, 10)
+    const claim = (await sql`
+      insert into sent_emails (local_date, kind, recipients, subject)
+      values (${today}::date, ${kind}, ${recipients.length}, ${sample.subject})
+      on conflict (local_date, kind) do nothing
+      returning local_date
+    `) as unknown as unknown[]
+    if (claim.length === 0) return { sent: false, reason: 'another request claimed this send first — nothing sent' }
+  }
+
+  const messages: OutgoingEmail[] = recipients.map((to) => {
+    const mail = render(to)
+    return { to, subject: mail.subject, html: mail.html, text: mail.text, unsubscribeUrl: unsubscribeUrl(to, origin) }
+  })
+  const result = await sendBatch(messages)
+  const reason =
+    result.failed.length > 0
+      ? `accepted for ${result.sent} of ${recipients.length}; first failure: ${result.failed[0].error}`
+      : `accepted by Resend for ${result.sent} of ${recipients.length}` +
+        (result.ids.length > 0 ? ` — id ${result.ids[0]}` : '')
+  return { sent: result.sent > 0, reason, subject: sample.subject, recipients, failed: result.failed, messageIds: result.ids }
 }
 
 const FEET_PER_METRE = 3.28084
