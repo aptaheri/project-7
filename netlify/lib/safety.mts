@@ -229,7 +229,7 @@ export async function runSafetyCheck(options: SafetyOptions = {}): Promise<Safet
         and tst <= ${at}::timestamptz
     ),
     steps as (
-      select tst,
+      select tst, lat, lon,
         case when plat is null then 0 else
           2 * 6371000 * asin(least(1, sqrt(
             power(sin(radians(lat - plat) / 2), 2) +
@@ -241,13 +241,23 @@ export async function runSafetyCheck(options: SafetyOptions = {}): Promise<Safet
     )
     select
       coalesce(sum(case when step_m > ${GAP_M}::float8 then 0 else step_m end), 0)::float8 as ridden_m,
-      min(tst)::text as first_fix
+      min(tst)::text as first_fix,
+      (array_agg(lat order by tst asc))[1]::float8 as start_lat,
+      (array_agg(lon order by tst asc))[1]::float8 as start_lon
     from steps
-  `) as unknown as { ridden_m: number; first_fix: string | null }[]
+  `) as unknown as {
+    ridden_m: number
+    first_fix: string | null
+    start_lat: number | null
+    start_lon: number | null
+  }[]
   const riddenKm = (todayRows[0]?.ridden_m ?? 0) / 1000
 
   // The town he is riding to tonight, from the route as it now stands.
-  const leg = currentLeg(position, today, await loadRoute())
+  const first = todayRows[0]
+  const dayStart: [number, number] | null =
+    first && first.start_lon !== null && first.start_lat !== null ? [first.start_lon, first.start_lat] : null
+  const leg = currentLeg(position, today, await loadRoute(), dayStart)
   const riding = leg?.kind === 'ride'
   const toDestinationKm = riding ? leg.distanceToDestinationKm : null
 

@@ -17,7 +17,8 @@
     "check-fact": "node scripts/check-fact.mjs",
     "check-route": "node scripts/check-route.mjs",
     "check-safety": "node scripts/check-safety.mjs",
-    "check": "npm run check-sql && npm run check-feed && npm run check-where && npm run check-access && npm run check-fact && npm run check-route && npm run check-safety"
+    "check-leg": "node scripts/check-leg.mjs",
+    "check": "npm run check-sql && npm run check-feed && npm run check-where && npm run check-access && npm run check-fact && npm run check-route && npm run check-safety && npm run check-leg"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.120.0",

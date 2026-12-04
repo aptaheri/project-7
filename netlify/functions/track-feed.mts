@@ -574,7 +574,11 @@ export default async function handler(req: Request): Promise<Response> {
     // reroute he entered last night shows up here. Drift is still measured
     // against the plan — see daysFromPlan.
     const route = await loadRoute()
-    const legNow = currentLeg([latest.lon, latest.lat], today, route)
+    const dayStartAt: [number, number] | null =
+      todayStats.start_lon !== null && todayStats.start_lat !== null
+        ? [todayStats.start_lon, todayStats.start_lat]
+        : null
+    const legNow = currentLeg([latest.lon, latest.lat], today, route, dayStartAt)
     const behind = daysFromPlan([latest.lon, latest.lat], today)
 
     // The roads he means to ride today, when we know them. Drawn ahead of him

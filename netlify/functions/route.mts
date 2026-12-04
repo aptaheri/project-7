@@ -1,4 +1,6 @@
+import tzLookup from 'tz-lookup'
 import { json } from '../lib/auth.mts'
+import { db } from '../lib/db.mts'
 import { requireTrackViewer } from '../lib/gate.mts'
 import { englishNames, fillMissingRoads, haversineKm, loadRoute, rechainNextDay, saveDay, shiftFrom } from '../lib/route.mts'
 import type { DayKind, Profile, SaveDay } from '../lib/route.mts'
@@ -36,12 +38,45 @@ function isCoords(value: unknown): value is [number, number] {
   )
 }
 
+/**
+ * Today as John lives it: the date where his latest fix is.
+ *
+ * This was the server's UTC date, which in Western Australia is still
+ * yesterday until 8 AM — the hours he sets the day up in. The card marked
+ * Today was the day he had already ridden, and "I stopped somewhere else" and
+ * "Everything from here is a day later" acted on it. The morning email reads
+ * his day from his position, so the two disagreed by exactly one day. Falls
+ * back to UTC only when there is no fix to read a place from.
+ */
+async function riderToday(): Promise<string> {
+  const utc = new Date().toISOString().slice(0, 10)
+  try {
+    const devices = (process.env.TRACK_TEST_DEVICES ?? '')
+      .split(',')
+      .map((d) => d.trim())
+      .filter(Boolean)
+    const rows = (await db()`
+      select lat, lon from locations
+      where (device = any(${devices}::text[])) = false
+        and source = 'device'
+      order by tst desc
+      limit 1
+    `) as unknown as { lat: number; lon: number }[]
+    if (!rows[0]) return utc
+    const zone = tzLookup(rows[0].lat, rows[0].lon)
+    return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date())
+  } catch (error) {
+    console.error('route: reading his local date failed, using UTC', error)
+    return utc
+  }
+}
+
 export default async function handler(req: Request): Promise<Response> {
   const gate = await requireTrackViewer(req)
   if (gate instanceof Response) return gate
   if (gate.role !== 'owner') return json({ error: 'forbidden' }, 403)
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = await riderToday()
   const from = new Date(Date.parse(`${today}T00:00:00Z`) - BEFORE * 86_400_000)
     .toISOString()
     .slice(0, 10)

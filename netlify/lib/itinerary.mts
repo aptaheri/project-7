@@ -135,6 +135,8 @@ function bestMatch(
   /** Ignore legs he has already ridden to the end of. */
   skipFinished: boolean,
   legs: Leg[],
+  /** Where he woke up today: a ride that ends there is behind him. */
+  dayStart: [number, number] | null = null,
 ): CurrentLeg | null {
 
   let best: CurrentLeg | null = null
@@ -176,6 +178,18 @@ function bestMatch(
 
     if (leg.kind !== 'ride' || !leg.fromCoords) continue
 
+    // He started today in the town this ride ends in, so he rode it some
+    // earlier day. Right after leaving that town the geometry cannot tell
+    // yesterday's ride from today's — he is beside both — and when the route's
+    // dates were a day out it picked yesterday's, which is how the email of 4
+    // December named Norseman to Fraser Range on the morning he left Fraser
+    // Range. A loop that starts and ends in one place is left alone.
+    if (
+      dayStart &&
+      haversineKm(dayStart, destination) <= ARRIVED_RADIUS_KM &&
+      haversineKm(dayStart, leg.fromCoords) > ARRIVED_RADIUS_KM
+    ) continue
+
     // How far off the straight line between the two towns he is. Near zero
     // means he is somewhere along that leg; large means this is not his road.
     const legKm = haversineKm(leg.fromCoords, destination)
@@ -212,7 +226,18 @@ export function currentLeg(
    * before he could change it and what it still is on any day he has not.
    */
   route: Leg[] = itinerary.days as Leg[],
+  /**
+   * His first fix of his local day. A ride ending there is one he has done, so
+   * it is never the one he is on, whatever dates the route carries. Optional:
+   * without it the date alone has to break that tie.
+   */
+  dayStart: [number, number] | null = null,
 ): CurrentLeg | null {
+  if (dayStart) {
+    const fromToday = bestMatch(position, today, false, route, dayStart)
+    if (fromToday) return fromToday
+  }
+
   const best = bestMatch(position, today, false, route)
 
   // If the winner is a leg he finished on an earlier day, he is not behind on

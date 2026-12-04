@@ -267,6 +267,7 @@ export async function runDailyEmail(options: DailyOptions = {}): Promise<DailyOu
     ),
     steps as (
       select
+        tst, lat, lon,
         case when plat is null then 0 else
           2 * 6371000 * asin(least(1, sqrt(
             power(sin(radians(lat - plat) / 2), 2) +
@@ -279,9 +280,13 @@ export async function runDailyEmail(options: DailyOptions = {}): Promise<DailyOu
     -- Stepping off a ferry is not riding: the first fix on the far shore would
     -- otherwise count the whole crossing and pass this gate from the dock.
     select coalesce(sum(case when step_m > ${GAP_M}::float8 then 0 else step_m end), 0)::float8
-      as today_m
+      as today_m,
+      -- Where he woke up, so the ride that ended there is not mistaken for
+      -- the one he has just started.
+      (array_agg(lat order by tst asc))[1]::float8 as start_lat,
+      (array_agg(lon order by tst asc))[1]::float8 as start_lon
     from steps
-  `) as unknown as { today_m: number }[]
+  `) as unknown as { today_m: number; start_lat: number | null; start_lon: number | null }[]
 
   const todayKm = (movedRows[0]?.today_m ?? 0) / 1000
   if (!ungated && todayKm < MIN_MOVING_KM) {
@@ -298,7 +303,10 @@ export async function runDailyEmail(options: DailyOptions = {}): Promise<DailyOu
   // The route as it now stands, so a reroute he entered last night reaches this
   // morning's email rather than waiting for somebody to edit a file.
   const route = await loadRoute()
-  const leg = currentLeg([latest.lon, latest.lat], today, route)
+  const first = movedRows[0]
+  const dayStart: [number, number] | null =
+    first && first.start_lon !== null && first.start_lat !== null ? [first.start_lon, first.start_lat] : null
+  const leg = currentLeg([latest.lon, latest.lat], today, route, dayStart)
   if (!leg || leg.kind !== 'ride' || !leg.from) {
     return {
       ...base,
