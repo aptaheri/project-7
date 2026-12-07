@@ -1046,16 +1046,19 @@ export default function TrackMap({ emailPref }: Props) {
                 <dd>{miles(feed?.distanceTodayKm ?? 0)} mi</dd>
               </div>
               {/* Everything ridden since Lisbon, measured and reconstructed
-                  together. The split stays in the tooltip rather than a row. */}
+                  together. The split stays in the tooltip rather than a row.
+                  The feed's distance already includes the reconstructed days —
+                  they are rolled up with the rest — so adding backfillKm to it
+                  counted Lisbon to Ponte de Lima twice, 265 miles too many. */}
               <div
                 title={
                   (history?.backfillKm ?? 0) > 0
-                    ? `${miles(feed?.distanceKm ?? 0)} mi tracked, ${miles(history?.backfillKm ?? 0)} mi reconstructed from before the tracker existed`
+                    ? `${miles(Math.max(0, (feed?.distanceKm ?? 0) - (history?.backfillKm ?? 0)))} mi tracked, ${miles(history?.backfillKm ?? 0)} mi reconstructed from before the tracker existed`
                     : undefined
                 }
               >
                 <dt>Total</dt>
-                <dd>{miles((feed?.distanceKm ?? 0) + (history?.backfillKm ?? 0))} mi</dd>
+                <dd>{miles(feed?.distanceKm ?? 0)} mi</dd>
               </div>
             </dl>
 
