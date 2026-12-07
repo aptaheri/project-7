@@ -4,7 +4,7 @@ import { requireTrackViewer } from '../lib/gate.mts'
 import { recordVisit } from '../lib/visits.mts'
 import { testDevices } from '../lib/devices.mts'
 import { localDayRange } from '../lib/day.mts'
-import { loadHistory } from '../lib/rollups.mts'
+import { GAP_FILL_DEVICES, loadHistory } from '../lib/rollups.mts'
 import { DRAWN_DAYS, upcomingRoute } from '../lib/route.mts'
 import type { UpcomingDay } from '../lib/route.mts'
 import type { DaySummary } from '../lib/rollups.mts'
@@ -126,6 +126,11 @@ export default async function handler(req: Request): Promise<Response> {
             lag(lon) over (order by tst) as plon
           from locations
           where source = 'backfill'
+            -- Only the riding from before the tracker existed. A gap filled
+            -- later is counted in its own day and drawn in the tracked line;
+            -- here it would join August's reconstruction to it in a straight
+            -- line and count the distance between them.
+            and device not like ${GAP_FILL_DEVICES}
         ),
         steps as (
           select

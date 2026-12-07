@@ -47,6 +47,17 @@ export const TRAIL_SMOOTHING = 2
 export const GAP_M = 200_000
 
 /**
+ * Reconstructed points that fill a hole in the tracked ride, as a LIKE pattern.
+ *
+ * The pre-tracker reconstruction (Lisbon to Ponte de Lima) is its own dashed
+ * line and its own figure. These are different: a morning the phone sat in
+ * OwnTracks' quiet mode, in the middle of tracked riding, filled in along the
+ * only road he can have been on. They belong in the line and the day they sit
+ * in, not in a second dashed line that would join August to December.
+ */
+export const GAP_FILL_DEVICES = 'backfill/john/gap-%'
+
+/**
  * Total ascent over a series of altitudes, ignoring wobble under the threshold.
  *
  * Run here rather than in SQL because the sequential form needs a recursive CTE
@@ -560,8 +571,12 @@ async function rebuildTrail(ctx: RollupContext): Promise<void> {
         lag(lon) over (order by tst) as plon
       from locations
       where tst < ${before}::timestamptz
-        and (device = any(${devices}::text[])) = ${isTest}::boolean
-        and source = 'device'
+        and (((device = any(${devices}::text[])) = ${isTest}::boolean and source = 'device')
+             -- A stretch the phone missed, filled in along the one road he was
+             -- on (see GAP_FILL_DEVICES). Drawn as part of the line so it
+             -- follows the road instead of cutting straight across the gap.
+             or (${isTest}::boolean = false and source = 'backfill'
+                 and device like ${GAP_FILL_DEVICES}))
     ),
     legs as (
       select
